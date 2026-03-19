@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sweet Game</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Microsoft YaHei', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    background: linear-gradient(135deg, #fce4ec, #f8bbd0, #f48fb1);
+    user-select: none;
+  }
+
+  /* ---- 通用 ---- */
+  .page { display: none; position: absolute; inset: 0; justify-content: center; align-items: center; flex-direction: column; }
+  .page.active { display: flex; }
+  .btn {
+    padding: 14px 40px; border: none; border-radius: 30px; font-size: 18px;
+    cursor: pointer; transition: all .3s; font-weight: bold;
+  }
+
+  /* ---- 第一页：问答 ---- */
+  #page1 .title { font-size: 32px; color: #c2185b; margin-bottom: 40px; text-shadow: 0 2px 8px rgba(0,0,0,.1); }
+  #page1 .btn-yes { background: #e91e63; color: #fff; margin: 10px; }
+  #page1 .btn-yes:hover { transform: scale(1.15); background: #c2185b; }
+  #page1 .btn-no {
+    background: #ccc; color: #666; margin: 10px; position: relative;
+    transition: none;
+  }
+  #page1 .btn-row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+
+  /* ---- 第二页：接心小游戏 ---- */
+  #page2 { background: linear-gradient(to bottom, #1a0a2e, #2d1b69, #44318d); }
+  #page2 .game-header { position: absolute; top: 20px; width: 100%; text-align: center; color: #fff; z-index: 10; }
+  #page2 .game-header h2 { font-size: 22px; margin-bottom: 6px; }
+  #page2 .score-bar { font-size: 16px; }
+  #page2 .score-bar span { color: #ff80ab; font-weight: bold; font-size: 20px; }
+  #page2 canvas { display: block; }
+  .progress-wrap {
+    width: 200px; height: 14px; background: rgba(255,255,255,.2); border-radius: 7px;
+    margin: 8px auto 0; overflow: hidden;
+  }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ff80ab, #ff4081); border-radius: 7px; transition: width .3s; }
+
+  /* ---- 第三页：刮刮卡 ---- */
+  #page3 { background: linear-gradient(135deg, #fce4ec, #f8bbd0); }
+  #page3 h2 { color: #c2185b; font-size: 26px; margin-bottom: 20px; }
+  .scratch-container {
+    position: relative; width: 300px; height: 200px; border-radius: 16px;
+    overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.2);
+  }
+  .scratch-message {
+    position: absolute; inset: 0; display: flex; justify-content: center; align-items: center;
+    background: linear-gradient(135deg, #ff80ab, #f50057);
+    color: #fff; font-size: 22px; font-weight: bold; text-align: center; padding: 20px;
+    line-height: 1.6;
+  }
+  .scratch-canvas { position: absolute; inset: 0; cursor: pointer; border-radius: 16px; }
+  #page3 .hint { color: #888; font-size: 14px; margin-top: 16px; animation: blink 1.5s infinite; }
+
+  /* ---- 第四页：最终告白 ---- */
+  #page4 { background: linear-gradient(135deg, #880e4f, #c2185b, #e91e63); }
+  #page4 .final-text {
+    font-size: 36px; color: #fff; text-align: center; line-height: 1.8;
+    opacity: 0; transform: translateY(30px);
+    animation: riseIn 1s forwards;
+  }
+  #page4 .final-sub {
+    font-size: 18px; color: #ffcdd2; margin-top: 20px; opacity: 0;
+    animation: riseIn 1s .8s forwards;
+  }
+
+  /* ---- 漂浮心形背景 ---- */
+  .floating-heart {
+    position: fixed; color: #e91e63; opacity: .15; font-size: 30px;
+    animation: floatUp linear infinite; pointer-events: none; z-index: 0;
+  }
+  @keyframes floatUp {
+    0%   { transform: translateY(100vh) rotate(0deg); opacity: .15; }
+    100% { transform: translateY(-10vh) rotate(360deg); opacity: 0; }
+  }
+  @keyframes riseIn {
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes blink {
+    0%,100% { opacity: 1; }
+    50% { opacity: .3; }
+  }
+
+  /* ---- 页脚署名 ---- */
+  .site-footer {
+    position: fixed; bottom: 10px; width: 100%; text-align: center;
+    font-size: 12px; color: rgba(255,255,255,.5); z-index: 9999;
+    letter-spacing: 1px; pointer-events: none;
+  }
+  .site-footer a {
+    color: rgba(255,255,255,.6); text-decoration: none; pointer-events: auto;
+  }
+  .site-footer a:hover { color: #fff; }
+
+  /* 烟花粒子 */
+  .firework {
+    position: fixed; width: 6px; height: 6px; border-radius: 50%;
+    pointer-events: none; z-index: 999;
+    animation: fireworkBurst .9s ease-out forwards;
+  }
+  @keyframes fireworkBurst {
+    0%   { transform: translate(0,0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ====== 第一页：灵魂拷问 ====== -->
+<div id="page1" class="page active">
+  <div class="title">你愿意和我一起玩个游戏吗？</div>
+  <div class="btn-row">
+    <button class="btn btn-yes" onclick="goPage2()">好呀 ~</button>
+    <button class="btn btn-no" id="btnNo">才不要</button>
+  </div>
+</div>
+
+<!-- ====== 第二页：接心游戏 ====== -->
+<div id="page2" class="page">
+  <div class="game-header">
+    <h2>帮我接住掉落的爱心吧!</h2>
+    <div class="score-bar">已收集 <span id="scoreNum">0</span> / 20 颗</div>
+    <div class="progress-wrap"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+  <canvas id="gameCanvas"></canvas>
+</div>
+
+<!-- ====== 第三页：刮刮卡 ====== -->
+<div id="page3" class="page">
+  <h2>奖励已解锁，刮开看看~</h2>
+  <div class="scratch-container">
+    <div class="scratch-message">你是我<br>最特别的<br>小幸运 &#10084;</div>
+    <canvas class="scratch-canvas" id="scratchCanvas" width="300" height="200"></canvas>
+  </div>
+  <div class="hint">用鼠标 / 手指轻轻刮开涂层</div>
+</div>
+
+<!-- ====== 第四页：最终告白 ====== -->
+<div id="page4" class="page">
+  <div class="final-text">谢谢你陪我玩完这个游戏<br>其实最大的彩蛋<br>就是认识你 &#10084;&#65039;</div>
+  <div class="final-sub">—— 每一颗接住的心，都是我想对你说的喜欢</div>
+</div>
+
+<!-- 页脚署名 -->
+<div class="site-footer">Made with &#10084; by <a href="https://github.com/SparkChase/love-game-1" target="_blank">SparkChase</a></div>
+
+<script>
+/* ============ 漂浮爱心背景 ============ */
+function spawnHeart() {
+  const h = document.createElement('div');
+  h.className = 'floating-heart';
+  h.textContent = ['♥','♡','❤','💕'][Math.random()*4|0];
+  h.style.left = Math.random()*100 + 'vw';
+  h.style.fontSize = (20 + Math.random()*20) + 'px';
+  h.style.animationDuration = (5 + Math.random()*6) + 's';
+  document.body.appendChild(h);
+  h.addEventListener('animationend', () => h.remove());
+}
+setInterval(spawnHeart, 600);
+
+/* ============ 第一页：逃跑按钮 ============ */
+const btnNo = document.getElementById('btnNo');
+let noClickCount = 0;
+const noTexts = ['才不要','别想了','不可能','你休想','就不点','抓不到我~','投降吧!'];
+
+function escapeBtn() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const bw = btnNo.offsetWidth, bh = btnNo.offsetHeight;
+  const x = Math.random() * (vw - bw - 40) + 20;
+  const y = Math.random() * (vh - bh - 40) + 20;
+  btnNo.style.position = 'fixed';
+  btnNo.style.left = x + 'px';
+  btnNo.style.top = y + 'px';
+  noClickCount++;
+  if (noClickCount < noTexts.length) btnNo.textContent = noTexts[noClickCount];
+  else btnNo.textContent = '好吧好吧 >_<';
+
+  // 点了 7 次以上自动变成"同意"
+  if (noClickCount >= 7) {
+    btnNo.textContent = '好吧我同意!';
+    btnNo.className = 'btn btn-yes';
+    btnNo.onclick = () => goPage2();
+  }
+}
+btnNo.addEventListener('mouseenter', escapeBtn);
+btnNo.addEventListener('touchstart', escapeBtn, {passive:true});
+btnNo.addEventListener('click', escapeBtn);
+
+/* ============ 页面切换 ============ */
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+/* ============ 第二页：接心小游戏 ============ */
+let score = 0, gameRunning = false, hearts = [], basket;
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function goPage2() {
+  showPage('page2');
+  startGame();
+}
+
+function startGame() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  score = 0; hearts = []; gameRunning = true;
+  basket = { x: canvas.width/2 - 40, y: canvas.height - 60, w: 80, h: 30 };
+
+  // 鼠标 / 触摸控制篮子
+  const moveBasket = (cx) => { basket.x = cx - basket.w/2; };
+  canvas.addEventListener('mousemove', e => moveBasket(e.clientX));
+  canvas.addEventListener('touchmove', e => { e.preventDefault(); moveBasket(e.touches[0].clientX); }, {passive:false});
+
+  requestAnimationFrame(gameLoop);
+  spawnInterval = setInterval(spawnFallingHeart, 500);
+}
+
+function spawnFallingHeart() {
+  if (!gameRunning) return;
+  hearts.push({
+    x: Math.random() * (canvas.width - 30),
+    y: -30,
+    size: 22 + Math.random()*12,
+    speed: 2.5 + Math.random()*3,
+    char: ['♥','❤','💗','💖'][Math.random()*4|0],
+    rot: Math.random()*Math.PI*2,
+    rotSpeed: (Math.random()-.5)*.06
+  });
+}
+
+function gameLoop() {
+  if (!gameRunning) return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // 画篮子
+  ctx.fillStyle = '#ff80ab';
+  ctx.beginPath();
+  const bx = basket.x, by = basket.y, bw = basket.w, bh = basket.h;
+  ctx.moveTo(bx+10, by+bh);
+  ctx.lineTo(bx, by);
+  ctx.quadraticCurveTo(bx+bw/2, by-15, bx+bw, by);
+  ctx.lineTo(bx+bw-10, by+bh);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = '14px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('LOVE', bx+bw/2, by+bh-8);
+
+  // 更新心形
+  for (let i = hearts.length-1; i >= 0; i--) {
+    const h = hearts[i];
+    h.y += h.speed;
+    h.rot += h.rotSpeed;
+    ctx.save();
+    ctx.translate(h.x + h.size/2, h.y + h.size/2);
+    ctx.rotate(h.rot);
+    ctx.font = h.size + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(h.char, 0, 0);
+    ctx.restore();
+
+    // 碰撞检测
+    if (h.y + h.size > basket.y && h.y < basket.y + bh &&
+        h.x + h.size > basket.x && h.x < basket.x + basket.w) {
+      hearts.splice(i, 1);
+      score++;
+      document.getElementById('scoreNum').textContent = score;
+      document.getElementById('progressFill').style.width = (score/20*100) + '%';
+      miniFirework(h.x + h.size/2, h.y);
+      if (score >= 20) { gameRunning = false; clearInterval(spawnInterval); setTimeout(goPage3, 600); }
+      continue;
+    }
+    // 掉出屏幕
+    if (h.y > canvas.height + 40) hearts.splice(i, 1);
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+function miniFirework(x, y) {
+  for (let i = 0; i < 8; i++) {
+    const p = document.createElement('div');
+    p.className = 'firework';
+    const angle = (Math.PI*2/8)*i;
+    const dist = 30 + Math.random()*30;
+    p.style.left = x + 'px';
+    p.style.top = y + 'px';
+    p.style.background = ['#ff4081','#ff80ab','#f50057','#ffeb3b','#fff'][Math.random()*5|0];
+    p.style.setProperty('--tx', Math.cos(angle)*dist + 'px');
+    p.style.setProperty('--ty', Math.sin(angle)*dist + 'px');
+    document.body.appendChild(p);
+    p.addEventListener('animationend', () => p.remove());
+  }
+}
+
+/* ============ 第三页：刮刮卡 ============ */
+function goPage3() { showPage('page3'); initScratch(); }
+
+function initScratch() {
+  const sc = document.getElementById('scratchCanvas');
+  const sctx = sc.getContext('2d');
+  // 填充刮刮涂层
+  sctx.fillStyle = '#b0bec5';
+  sctx.fillRect(0,0,300,200);
+  sctx.fillStyle = '#90a4ae';
+  sctx.font = 'bold 20px sans-serif';
+  sctx.textAlign = 'center';
+  sctx.fillText('刮开有惊喜', 150, 105);
+
+  let scratching = false;
+  const scratch = (x, y) => {
+    sctx.globalCompositeOperation = 'destination-out';
+    sctx.beginPath();
+    sctx.arc(x, y, 22, 0, Math.PI*2);
+    sctx.fill();
+    checkScratchPercent(sctx, sc);
+  };
+  const getPos = (e) => {
+    const r = sc.getBoundingClientRect();
+    const t = e.touches ? e.touches[0] : e;
+    return [t.clientX - r.left, t.clientY - r.top];
+  };
+
+  sc.addEventListener('mousedown', () => scratching = true);
+  sc.addEventListener('mouseup', () => scratching = false);
+  sc.addEventListener('mouseleave', () => scratching = false);
+  sc.addEventListener('mousemove', e => { if (scratching) scratch(...getPos(e)); });
+  sc.addEventListener('touchstart', e => { e.preventDefault(); scratching = true; }, {passive:false});
+  sc.addEventListener('touchend', () => scratching = false);
+  sc.addEventListener('touchmove', e => { e.preventDefault(); if (scratching) scratch(...getPos(e)); }, {passive:false});
+}
+
+function checkScratchPercent(sctx, sc) {
+  const imgData = sctx.getImageData(0,0,sc.width,sc.height);
+  let transparent = 0;
+  for (let i = 3; i < imgData.data.length; i += 4) {
+    if (imgData.data[i] === 0) transparent++;
+  }
+  const pct = transparent / (imgData.data.length / 4);
+  if (pct > 0.5) {
+    // 刮开超过50%，显示最终页面
+    setTimeout(() => { showPage('page4'); finalFireworks(); }, 500);
+  }
+}
+
+/* ============ 第四页：烟花 ============ */
+function finalFireworks() {
+  let count = 0;
+  const iv = setInterval(() => {
+    const x = Math.random() * window.innerWidth;
+    const y = Math.random() * window.innerHeight * 0.6;
+    for (let i = 0; i < 20; i++) {
+      const p = document.createElement('div');
+      p.className = 'firework';
+      const angle = (Math.PI*2/20)*i;
+      const dist = 50 + Math.random()*60;
+      p.style.left = x + 'px';
+      p.style.top = y + 'px';
+      p.style.width = p.style.height = (4+Math.random()*4) + 'px';
+      p.style.background = ['#ff4081','#ffeb3b','#7c4dff','#00e5ff','#ff6e40','#fff','#e040fb'][Math.random()*7|0];
+      p.style.setProperty('--tx', Math.cos(angle)*dist + 'px');
+      p.style.setProperty('--ty', Math.sin(angle)*dist + 'px');
+      document.body.appendChild(p);
+      p.addEventListener('animationend', () => p.remove());
+    }
+    if (++count > 15) clearInterval(iv);
+  }, 400);
+}
+</script>
+</body>
+</html>
